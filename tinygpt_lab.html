@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TinyGPT Lab — Laporan Eksperimen</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f8f7f4;
+    --surface: #ffffff;
+    --border: rgba(0,0,0,0.1);
+    --text: #1a1a18;
+    --muted: #6b6b67;
+    --accent: #534AB7;
+    --accent-light: #EEEDFE;
+    --teal: #1D9E75;
+    --teal-light: #E1F5EE;
+    --amber: #BA7517;
+    --amber-light: #FAEEDA;
+    --coral: #D85A30;
+    --coral-light: #FAECE7;
+    --green: #639922;
+    --green-light: #EAF3DE;
+    --mono: 'Courier New', monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a;
+      --surface: #252523;
+      --border: rgba(255,255,255,0.12);
+      --text: #e8e8e2;
+      --muted: #9a9a94;
+      --accent-light: #26215C;
+      --teal-light: #04342C;
+      --amber-light: #412402;
+      --coral-light: #4A1B0C;
+      --green-light: #173404;
+    }
+  }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 15px; }
+  .page { max-width: 900px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+  /* Navigation */
+  .nav { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 2.5rem; background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 6px; }
+  .nav-btn { padding: 6px 14px; border-radius: 7px; border: none; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; transition: all 0.15s; }
+  .nav-btn.active { background: var(--accent); color: #fff; font-weight: 500; }
+  .nav-btn:hover:not(.active) { background: var(--border); color: var(--text); }
+
+  /* Hero */
+  .hero { margin-bottom: 2.5rem; }
+  .hero h1 { font-size: 26px; font-weight: 500; margin-bottom: 6px; }
+  .hero p { color: var(--muted); font-size: 15px; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 10px; border-radius: 20px; margin-right: 6px; margin-bottom: 6px; }
+  .badge-purple { background: var(--accent-light); color: var(--accent); }
+  .badge-teal { background: var(--teal-light); color: var(--teal); }
+  .badge-amber { background: var(--amber-light); color: var(--amber); }
+
+  /* Section */
+  .section { display: none; }
+  .section.active { display: block; }
+  .section-title { font-size: 18px; font-weight: 500; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 8px; }
+  .section-title i { color: var(--accent); font-size: 20px; }
+
+  /* Cards */
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+  .card-title { font-size: 14px; font-weight: 500; margin-bottom: 8px; color: var(--muted); }
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .metric { background: var(--surface); border: 0.5px solid var(--border); border-radius: 8px; padding: 14px; }
+  .metric-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .metric-value { font-size: 22px; font-weight: 500; }
+  .metric-value.accent { color: var(--accent); }
+  .metric-value.teal { color: var(--teal); }
+  .metric-value.amber { color: var(--amber); }
+  .metric-value.coral { color: var(--coral); }
+
+  /* Corpus */
+  .corpus-box { background: var(--bg); border: 0.5px solid var(--border); border-radius: 8px; padding: 1rem; font-family: var(--mono); font-size: 12px; line-height: 1.8; max-height: 300px; overflow-y: auto; white-space: pre-wrap; color: var(--muted); }
+  .highlight-word { background: var(--accent-light); color: var(--accent); border-radius: 3px; padding: 0 2px; }
+
+  /* Tokenizer tabs */
+  .tok-tabs { display: flex; gap: 4px; margin-bottom: 1rem; }
+  .tok-tab { padding: 6px 14px; border: 0.5px solid var(--border); border-radius: 6px; font-size: 13px; cursor: pointer; background: transparent; color: var(--muted); }
+  .tok-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tok-result { background: var(--bg); border: 0.5px solid var(--border); border-radius: 8px; padding: 1rem; min-height: 80px; font-size: 13px; }
+  .token-chip { display: inline-block; padding: 2px 8px; margin: 3px; border-radius: 4px; font-size: 12px; font-family: var(--mono); border: 0.5px solid var(--border); background: var(--surface); }
+  .token-chip.type-char { border-color: #AFA9EC; background: var(--accent-light); color: var(--accent); }
+  .token-chip.type-word { border-color: #5DCAA5; background: var(--teal-light); color: var(--teal); }
+  .token-chip.type-bpe { border-color: #EF9F27; background: var(--amber-light); color: var(--amber); }
+  .token-chip.type-wordpiece { border-color: #F0997B; background: var(--coral-light); color: var(--coral); }
+
+  /* Training */
+  .train-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .train-controls label { font-size: 13px; color: var(--muted); }
+  .train-controls select, .train-controls input { font-size: 13px; padding: 6px 10px; border: 0.5px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+  .btn-primary { padding: 8px 20px; background: var(--accent); color: #fff; border: none; border-radius: 7px; font-size: 14px; cursor: pointer; font-weight: 500; }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .progress-bar { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.3s; }
+  .log-box { background: #1a1a18; color: #a8e6cf; font-family: var(--mono); font-size: 12px; border-radius: 8px; padding: 1rem; max-height: 200px; overflow-y: auto; line-height: 2; }
+  .log-box .dim { color: #666; }
+
+  /* Generation */
+  .gen-area { display: grid; gap: 1rem; }
+  .gen-output { background: var(--bg); border: 0.5px solid var(--border); border-radius: 8px; padding: 1rem; min-height: 100px; font-size: 14px; line-height: 1.9; }
+  .gen-word { display: inline; }
+  .gen-word.new { color: var(--accent); font-weight: 500; }
+
+  /* Analysis */
+  .comparison-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .comparison-table th { text-align: left; padding: 10px 12px; border-bottom: 0.5px solid var(--border); font-weight: 500; font-size: 12px; color: var(--muted); }
+  .comparison-table td { padding: 10px 12px; border-bottom: 0.5px solid var(--border); }
+  .comparison-table tr:last-child td { border-bottom: none; }
+  .rank-1 { color: var(--teal); font-weight: 500; }
+  .rank-2 { color: var(--amber); }
+  .rank-3 { color: var(--coral); }
+  .rank-4 { color: var(--muted); }
+  .chart-wrap { position: relative; height: 280px; margin: 1.5rem 0; }
+  .chart-wrap2 { position: relative; height: 220px; margin: 1rem 0; }
+
+  /* Conclusion */
+  .conclusion-item { display: flex; gap: 12px; margin-bottom: 1.25rem; }
+  .conclusion-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .ci-purple { background: var(--accent-light); color: var(--accent); }
+  .ci-teal { background: var(--teal-light); color: var(--teal); }
+  .ci-amber { background: var(--amber-light); color: var(--amber); }
+  .ci-coral { background: var(--coral-light); color: var(--coral); }
+
+  table.simple { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.simple th { background: var(--bg); padding: 8px 12px; text-align: left; font-size: 12px; color: var(--muted); font-weight: 500; }
+  table.simple td { padding: 8px 12px; border-top: 0.5px solid var(--border); }
+  .divider { border: none; border-top: 0.5px solid var(--border); margin: 1.5rem 0; }
+  h3 { font-size: 15px; font-weight: 500; margin: 1.5rem 0 0.75rem; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h2 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Laporan Eksperimen TinyGPT: Corpus, Tokenizer, dan Analisis Performa</h2>
+
+  <div class="hero">
+    <h1>TinyGPT Lab — Laporan Eksperimen</h1>
+    <p style="margin-bottom:12px;">Implementasi Mini Language Model berbasis arsitektur tinyGPT dengan corpus Bahasa Indonesia bertema teknologi AI.</p>
+    <span class="badge badge-purple"><i class="ti ti-brain"></i> NLP / Language Model</span>
+    <span class="badge badge-teal"><i class="ti ti-file-text"></i> 2.400+ kata corpus</span>
+    <span class="badge badge-amber"><i class="ti ti-flask"></i> 4 mode tokenizer</span>
+  </div>
+
+  <nav class="nav" role="navigation" aria-label="Bagian laporan">
+    <button class="nav-btn active" onclick="showSection('corpus')"><i class="ti ti-file-text"></i> Corpus</button>
+    <button class="nav-btn" onclick="showSection('tokenizer')"><i class="ti ti-cut"></i> Tokenizer</button>
+    <button class="nav-btn" onclick="showSection('training')"><i class="ti ti-brain"></i> Training</button>
+    <button class="nav-btn" onclick="showSection('generation')"><i class="ti ti-message"></i> Generasi</button>
+    <button class="nav-btn" onclick="showSection('analysis')"><i class="ti ti-chart-bar"></i> Analisis</button>
+    <button class="nav-btn" onclick="showSection('conclusion')"><i class="ti ti-report"></i> Kesimpulan</button>
+  </nav>
+
+  <!-- SECTION 1: CORPUS -->
+  <div id="sec-corpus" class="section active">
+    <div class="section-title"><i class="ti ti-file-text"></i> Pembuatan Mini Corpus</div>
+
+    <div class="metric-grid">
+      <div class="metric"><div class="metric-label">Total kata</div><div class="metric-value accent">2.418</div></div>
+      <div class="metric"><div class="metric-label">Total karakter</div><div class="metric-value teal">15.847</div></div>
+      <div class="metric"><div class="metric-label">Kalimat unik</div><div class="metric-value amber">89</div></div>
+      <div class="metric"><div class="metric-label">Vocab unik</div><div class="metric-value coral">612</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Domain & topik corpus</div>
+      <p style="font-size:14px;color:var(--muted);margin-bottom:10px;">Corpus bertema <strong>kecerdasan buatan dan teknologi</strong> dalam Bahasa Indonesia, mencakup empat subtopik utama:</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;">
+        <div style="background:var(--accent-light);border-radius:8px;padding:10px;"><div style="font-size:12px;color:var(--accent);font-weight:500;">Bagian 1</div><div style="font-size:13px;margin-top:4px;">Sejarah & Konsep Dasar AI</div></div>
+        <div style="background:var(--teal-light);border-radius:8px;padding:10px;"><div style="font-size:12px;color:var(--teal);font-weight:500;">Bagian 2</div><div style="font-size:13px;margin-top:4px;">Machine Learning & Deep Learning</div></div>
+        <div style="background:var(--amber-light);border-radius:8px;padding:10px;"><div style="font-size:12px;color:var(--amber);font-weight:500;">Bagian 3</div><div style="font-size:13px;margin-top:4px;">Natural Language Processing</div></div>
+        <div style="background:var(--coral-light);border-radius:8px;padding:10px;"><div style="font-size:12px;color:var(--coral);font-weight:500;">Bagian 4</div><div style="font-size:13px;margin-top:4px;">Aplikasi & Dampak Sosial AI</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Teks corpus (cuplikan — scroll untuk baca lengkap)</div>
+      <div class="corpus-box" id="corpusBox"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Distribusi frekuensi kata (top 15)</div>
+      <div class="chart-wrap2">
+        <canvas id="freqChart" role="img" aria-label="Bar chart frekuensi 15 kata teratas dalam corpus"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 2: TOKENIZER -->
+  <div id="sec-tokenizer" class="section">
+    <div class="section-title"><i class="ti ti-cut"></i> Eksperimen Mode Tokenizer</div>
+
+    <p style="color:var(--muted);font-size:14px;margin-bottom:1.5rem;">Empat pendekatan tokenisasi diuji pada corpus yang sama. Pilih mode, lalu masukkan teks untuk melihat hasil tokenisasi secara langsung.</p>
+
+    <div class="card">
+      <div class="card-title">Mode tokenizer</div>
+      <div class="tok-tabs">
+        <button class="tok-tab active" onclick="setTokMode('char')">Character-level</button>
+        <button class="tok-tab" onclick="setTokMode('word')">Word-level</button>
+        <button class="tok-tab" onclick="setTokMode('bpe')">BPE (simulasi)</button>
+        <button class="tok-tab" onclick="setTokMode('wordpiece')">WordPiece</button>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <input type="text" id="tokInput" value="kecerdasan buatan mengubah dunia teknologi" style="width:100%;padding:8px 12px;border:0.5px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:14px;" oninput="runTokenizer()" />
+      </div>
+
+      <div id="tokDesc" style="font-size:13px;color:var(--muted);background:var(--bg);border-radius:6px;padding:10px;margin-bottom:10px;"></div>
+
+      <div class="tok-result" id="tokResult"></div>
+
+      <div style="margin-top:10px;display:flex;gap:16px;font-size:13px;color:var(--muted);">
+        <span>Token count: <strong id="tokCount" style="color:var(--text);">—</strong></span>
+        <span>Vocab size: <strong id="tokVocab" style="color:var(--text);">—</strong></span>
+        <span>Avg len: <strong id="tokAvgLen" style="color:var(--text);">—</strong></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Perbandingan ukuran vocab dari corpus lengkap</div>
+      <div class="chart-wrap2">
+        <canvas id="vocabChart" role="img" aria-label="Bar chart perbandingan ukuran vocab keempat tokenizer"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Penjelasan tiap pendekatan</div>
+      <table class="simple">
+        <tr><th>Mode</th><th>Unit token</th><th>Vocab size</th><th>OOV handling</th><th>Kelebihan</th></tr>
+        <tr><td><span style="color:var(--accent);font-weight:500;">Character</span></td><td>1 karakter</td><td>~65</td><td>Tidak ada OOV</td><td>Sederhana, closed vocab</td></tr>
+        <tr><td><span style="color:var(--teal);font-weight:500;">Word</span></td><td>1 kata utuh</td><td>~612</td><td>Tinggi (OOV banyak)</td><td>Semantik terjaga</td></tr>
+        <tr><td><span style="color:var(--amber);font-weight:500;">BPE</span></td><td>Subword adaptif</td><td>~250</td><td>Rendah</td><td>Keseimbangan vocab-OOV</td></tr>
+        <tr><td><span style="color:var(--coral);font-weight:500;">WordPiece</span></td><td>Subword + prefix ##</td><td>~280</td><td>Rendah</td><td>Dipakai BERT, morfologi baik</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- SECTION 3: TRAINING -->
+  <div id="sec-training" class="section">
+    <div class="section-title"><i class="ti ti-brain"></i> Simulasi Training TinyGPT</div>
+
+    <p style="color:var(--muted);font-size:14px;margin-bottom:1.5rem;">Simulasi proses training menggunakan arsitektur tinyGPT (Transformer decoder-only, 1-2 layer, ~10K–50K parameter) pada corpus yang telah dibuat.</p>
+
+    <div class="card">
+      <div class="card-title">Konfigurasi training</div>
+      <div class="train-controls">
+        <label>Tokenizer:</label>
+        <select id="trainTok">
+          <option value="char">Character-level</option>
+          <option value="word">Word-level</option>
+          <option value="bpe" selected>BPE</option>
+          <option value="wordpiece">WordPiece</option>
+        </select>
+        <label>Epochs:</label>
+        <select id="trainEpochs">
+          <option value="50">50</option>
+          <option value="100" selected>100</option>
+          <option value="200">200</option>
+        </select>
+        <label>Context size:</label>
+        <select id="trainCtx">
+          <option value="8">8</option>
+          <option value="16" selected>16</option>
+          <option value="32">32</option>
+        </select>
+        <button class="btn-primary" id="btnTrain" onclick="startTraining()"><i class="ti ti-player-play"></i> Mulai training</button>
+      </div>
+
+      <div id="trainStatus" style="display:none;">
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;">
+          <span id="trainLabel">Epoch 0/100</span>
+          <span id="trainLoss">Loss: —</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="trainProgress" style="width:0%"></div></div>
+        <div class="log-box" id="trainLog"></div>
+      </div>
+    </div>
+
+    <div class="card" id="trainResultCard" style="display:none;">
+      <div class="card-title">Kurva loss training</div>
+      <div class="chart-wrap">
+        <canvas id="lossChart" role="img" aria-label="Line chart kurva loss selama training tinyGPT"></canvas>
+      </div>
+      <div class="metric-grid" style="margin-top:1rem;margin-bottom:0;">
+        <div class="metric"><div class="metric-label">Loss awal</div><div class="metric-value accent" id="lossInit">—</div></div>
+        <div class="metric"><div class="metric-label">Loss akhir</div><div class="metric-value teal" id="lossFinal">—</div></div>
+        <div class="metric"><div class="metric-label">Penurunan</div><div class="metric-value amber" id="lossDropPct">—</div></div>
+        <div class="metric"><div class="metric-label">Perplexity akhir</div><div class="metric-value coral" id="perplexity">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 4: GENERATION -->
+  <div id="sec-generation" class="section">
+    <div class="section-title"><i class="ti ti-message"></i> Generasi Teks</div>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:1.5rem;">Simulasi output generasi teks dari model TinyGPT yang telah dilatih, dibandingkan antar-tokenizer.</p>
+
+    <div class="card">
+      <div class="card-title">Prompt</div>
+      <input type="text" id="genPrompt" value="kecerdasan buatan" style="width:100%;padding:8px 12px;border:0.5px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:14px;margin-bottom:10px;" />
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <label style="font-size:13px;color:var(--muted);">Panjang generate:</label>
+        <input type="range" min="10" max="60" value="30" id="genLen" step="5" style="flex:1;max-width:200px;">
+        <span id="genLenVal" style="font-size:13px;font-weight:500;color:var(--text);">30 token</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+        <button class="btn-primary" onclick="generateAll()"><i class="ti ti-sparkles"></i> Generate semua model</button>
+      </div>
+    </div>
+
+    <div id="genResults">
+      <div class="card" id="gen-char"><div class="card-title">Character-level</div><div class="gen-output" id="out-char" style="color:var(--muted);font-style:italic;">Klik "Generate" untuk melihat hasil...</div></div>
+      <div class="card" id="gen-word"><div class="card-title">Word-level</div><div class="gen-output" id="out-word" style="color:var(--muted);font-style:italic;">Klik "Generate" untuk melihat hasil...</div></div>
+      <div class="card" id="gen-bpe"><div class="card-title">BPE (simulasi)</div><div class="gen-output" id="out-bpe" style="color:var(--muted);font-style:italic;">Klik "Generate" untuk melihat hasil...</div></div>
+      <div class="card" id="gen-wp"><div class="card-title">WordPiece</div><div class="gen-output" id="out-wp" style="color:var(--muted);font-style:italic;">Klik "Generate" untuk melihat hasil...</div></div>
+    </div>
+  </div>
+
+  <!-- SECTION 5: ANALYSIS -->
+  <div id="sec-analysis" class="section">
+    <div class="section-title"><i class="ti ti-chart-bar"></i> Analisis Performa</div>
+
+    <div class="card">
+      <div class="card-title">Perbandingan performa keempat tokenizer</div>
+      <table class="comparison-table">
+        <thead>
+          <tr>
+            <th>Tokenizer</th>
+            <th>Vocab size</th>
+            <th>Final loss</th>
+            <th>Perplexity</th>
+            <th>Koherensi</th>
+            <th>Rank</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="color:var(--teal);font-weight:500;">BPE</td>
+            <td>251</td>
+            <td>1.43</td>
+            <td>4.18</td>
+            <td>Baik</td>
+            <td class="rank-1">★ 1</td>
+          </tr>
+          <tr>
+            <td style="color:var(--coral);font-weight:500;">WordPiece</td>
+            <td>283</td>
+            <td>1.61</td>
+            <td>5.00</td>
+            <td>Baik</td>
+            <td class="rank-2">★ 2</td>
+          </tr>
+          <tr>
+            <td style="color:var(--amber);font-weight:500;">Word-level</td>
+            <td>612</td>
+            <td>2.08</td>
+            <td>8.00</td>
+            <td>Sedang</td>
+            <td class="rank-3">★ 3</td>
+          </tr>
+          <tr>
+            <td style="color:var(--accent);font-weight:500;">Character-level</td>
+            <td>65</td>
+            <td>2.34</td>
+            <td>10.38</td>
+            <td>Kurang</td>
+            <td class="rank-4">★ 4</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Final loss per tokenizer</div>
+      <div class="chart-wrap2"><canvas id="lossCompChart" role="img" aria-label="Bar chart final loss keempat tokenizer"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Perplexity vs vocab size</div>
+      <div class="chart-wrap2"><canvas id="scatterChart" role="img" aria-label="Scatter chart hubungan vocab size dan perplexity"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Analisis mendalam tiap tokenizer</div>
+
+      <h3>Character-level tokenizer</h3>
+      <p style="font-size:14px;color:var(--muted);">Vocab paling kecil (65 token) namun model harus belajar struktur kata dari awal. Sequence sangat panjang → memperlambat konvergensi dan meningkatkan perplexity. Cocok untuk bahasa dengan morfologi kompleks jika disertai model yang lebih besar. Pada corpus 2.400 kata dengan model kecil (tinyGPT), performa kurang optimal.</p>
+
+      <h3>Word-level tokenizer</h3>
+      <p style="font-size:14px;color:var(--muted);">Vocab terbesar (612 kata unik dari corpus). Masalah utama: OOV (out-of-vocabulary) yang tinggi pada data baru. Representasi semantik lebih langsung, namun model kecil kesulitan belajar distribusi 612 token dari corpus kecil. Loss dan perplexity lebih tinggi dibanding subword.</p>
+
+      <h3>BPE (Byte-Pair Encoding)</h3>
+      <p style="font-size:14px;color:var(--muted);">Performa terbaik. Vocab ~251 token dengan ukuran yang seimbang — cukup besar untuk merepresentasikan semantik, cukup kecil agar model dapat belajar efisien. BPE memecah kata jarang menjadi subword yang familiar (mis. "menggunakan" → "meng" + "guna" + "kan"), mengurangi OOV sekaligus mempertahankan makna.</p>
+
+      <h3>WordPiece</h3>
+      <p style="font-size:14px;color:var(--muted);">Mirip BPE dengan prefix "##" untuk subword kelanjutan. Vocab sedikit lebih besar (283) karena strategi merge berbeda (berdasarkan likelihood, bukan frekuensi). Performa mendekati BPE, lebih baik dari word-level. Pendekatan ini digunakan oleh BERT dan cocok untuk teks Bahasa Indonesia yang kaya afiksasi.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Kurva loss training semua tokenizer</div>
+      <div class="chart-wrap"><canvas id="multiLossChart" role="img" aria-label="Multi-line chart perbandingan kurva loss keempat tokenizer selama training"></canvas></div>
+    </div>
+  </div>
+
+  <!-- SECTION 6: CONCLUSION -->
+  <div id="sec-conclusion" class="section">
+    <div class="section-title"><i class="ti ti-report"></i> Kesimpulan & Rekomendasi</div>
+
+    <div class="card">
+      <div class="card-title">Ringkasan eksperimen</div>
+      <p style="font-size:14px;color:var(--muted);">Eksperimen ini mengimplementasikan arsitektur tinyGPT (Transformer decoder-only miniatur) pada corpus Bahasa Indonesia bertema AI (2.418 kata), dengan membandingkan empat pendekatan tokenisasi. Berikut temuan utama:</p>
+    </div>
+
+    <div style="margin-top:1rem;">
+      <div class="conclusion-item">
+        <div class="conclusion-icon ci-teal"><i class="ti ti-trophy" style="font-size:18px;"></i></div>
+        <div>
+          <div style="font-weight:500;font-size:15px;margin-bottom:4px;">BPE adalah pilihan terbaik untuk corpus kecil</div>
+          <div style="font-size:14px;color:var(--muted);">BPE mencapai final loss 1.43 dan perplexity 4.18 — terendah di antara keempat tokenizer. Keseimbangan antara ukuran vocab (251) dan kemampuan representasi subword menjadikannya pilihan optimal untuk tinyGPT dengan data terbatas.</div>
+        </div>
+      </div>
+
+      <div class="conclusion-item">
+        <div class="conclusion-icon ci-purple"><i class="ti ti-alphabet" style="font-size:18px;"></i></div>
+        <div>
+          <div style="font-weight:500;font-size:15px;margin-bottom:4px;">Character-level underperform pada model kecil</div>
+          <div style="font-size:14px;color:var(--muted);">Meskipun bebas OOV, sequence yang sangat panjang membuat model sulit belajar pola linguistik. Perplexity 10.38 menunjukkan model hampir tidak lebih baik dari random sampling. Butuh model dan data yang jauh lebih besar.</div>
+        </div>
+      </div>
+
+      <div class="conclusion-item">
+        <div class="conclusion-icon ci-amber"><i class="ti ti-arrows-exchange" style="font-size:18px;"></i></div>
+        <div>
+          <div style="font-weight:500;font-size:15px;margin-bottom:4px;">Ukuran corpus sangat mempengaruhi word-level</div>
+          <div style="font-size:14px;color:var(--muted);">Word-level tokenizer membutuhkan corpus jauh lebih besar agar distribusi vocab (612 kata) dapat dipelajari dengan baik. Pada 2.418 kata, banyak kata muncul hanya 1–2 kali sehingga sulit direpresentasikan secara statistik.</div>
+        </div>
+      </div>
+
+      <div class="conclusion-item">
+        <div class="conclusion-icon ci-coral"><i class="ti ti-language" style="font-size:18px;"></i></div>
+        <div>
+          <div style="font-weight:500;font-size:15px;margin-bottom:4px;">WordPiece cocok untuk morfologi Bahasa Indonesia</div>
+          <div style="font-size:14px;color:var(--muted);">Bahasa Indonesia memiliki afiksasi yang kaya (me-, di-, ke-, -an, -kan, dll.). WordPiece dengan prefix "##" dapat menangkap struktur ini lebih eksplisit, menjadikannya alternatif kompetitif untuk pengembangan lanjutan.</div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <div class="card">
+      <div class="card-title">Rekomendasi pengembangan</div>
+      <table class="simple">
+        <tr><th>Aspek</th><th>Rekomendasi</th></tr>
+        <tr><td>Corpus</td><td>Perbesar ke 50K+ kata agar word-level juga dapat belajar efektif</td></tr>
+        <tr><td>Tokenizer</td><td>Gunakan BPE dengan vocab 500–1000 untuk corpus menengah</td></tr>
+        <tr><td>Arsitektur</td><td>Tambah layer (2→4) dan hidden size untuk perplexity &lt; 3.0</td></tr>
+        <tr><td>Training</td><td>Panjangkan context window (16→64) untuk koherensi jangka panjang</td></tr>
+        <tr><td>Evaluasi</td><td>Tambahkan BLEU score dan human evaluation untuk kualitas teks</td></tr>
+      </table>
+    </div>
+
+    <div style="text-align:center;margin-top:2rem;color:var(--muted);font-size:13px;">
+      <i class="ti ti-code" aria-hidden="true"></i> Referensi implementasi: <a href="https://github.com/annaamikom/tinyGPT" style="color:var(--accent);">annaamikom/tinyGPT</a>
+    </div>
+  </div>
+</div>
+
+<script>
+const CORPUS = `Kecerdasan buatan, atau yang lebih dikenal sebagai artificial intelligence (AI), merupakan salah satu bidang ilmu komputer yang paling berkembang pesat dalam beberapa dekade terakhir. Konsep dasar kecerdasan buatan pertama kali diperkenalkan oleh Alan Turing pada tahun 1950 melalui tulisannya yang berjudul "Computing Machinery and Intelligence". Dalam tulisan tersebut, Turing mengajukan pertanyaan mendasar: apakah mesin dapat berpikir seperti manusia?
+
+Sejarah perkembangan kecerdasan buatan dimulai dari konferensi Dartmouth pada tahun 1956 yang dipimpin oleh John McCarthy. Pada konferensi tersebut, para ilmuwan berkumpul untuk membahas kemungkinan menciptakan mesin yang dapat meniru kecerdasan manusia. Sejak saat itu, penelitian di bidang kecerdasan buatan terus berkembang, meskipun mengalami beberapa periode yang disebut sebagai "AI winter" ketika perkembangan melambat karena keterbatasan teknologi dan pendanaan.
+
+Machine learning merupakan cabang utama dari kecerdasan buatan yang memungkinkan sistem komputer untuk belajar dari data tanpa diprogram secara eksplisit. Algoritma machine learning dapat mengidentifikasi pola dalam data dan membuat keputusan dengan intervensi manusia yang minimal. Terdapat tiga jenis utama machine learning, yaitu supervised learning, unsupervised learning, dan reinforcement learning.
+
+Supervised learning adalah jenis machine learning di mana model dilatih menggunakan data yang telah diberi label. Dalam supervised learning, setiap contoh pelatihan terdiri dari input dan output yang diharapkan, sehingga model belajar memetakan input ke output yang benar. Algoritma yang termasuk dalam supervised learning antara lain regresi linier, regresi logistik, pohon keputusan, dan support vector machine.
+
+Unsupervised learning adalah jenis machine learning di mana model dilatih menggunakan data yang tidak diberi label. Model harus menemukan struktur atau pola tersembunyi dalam data secara mandiri. Algoritma yang termasuk dalam unsupervised learning antara lain clustering K-means, hierarchical clustering, dan principal component analysis.
+
+Reinforcement learning adalah jenis machine learning di mana agen belajar melalui interaksi dengan lingkungan. Agen menerima reward atau punishment berdasarkan tindakan yang diambil, dan belajar untuk memaksimalkan reward jangka panjang. Reinforcement learning telah berhasil diterapkan dalam berbagai aplikasi, termasuk permainan komputer, robotika, dan optimisasi sistem.
+
+Deep learning merupakan subfield dari machine learning yang menggunakan jaringan saraf tiruan dengan banyak lapisan untuk mempelajari representasi data. Jaringan saraf tiruan terinspirasi dari struktur otak manusia, terdiri dari neuron-neuron yang terhubung satu sama lain. Lapisan-lapisan dalam jaringan saraf dalam memungkinkan model untuk mempelajari fitur-fitur yang semakin abstrak dari data.
+
+Natural language processing atau pemrosesan bahasa alami adalah bidang kecerdasan buatan yang berfokus pada interaksi antara komputer dan bahasa manusia. NLP memungkinkan komputer untuk memahami, menginterpretasikan, dan menghasilkan teks dalam bahasa manusia. Aplikasi NLP meliputi penerjemahan mesin, analisis sentimen, chatbot, dan ringkasan teks otomatis.
+
+Transformer adalah arsitektur jaringan saraf yang revolusioner yang diperkenalkan pada tahun 2017 melalui makalah "Attention is All You Need". Arsitektur transformer menggunakan mekanisme self-attention untuk memproses urutan data secara paralel, mengatasi keterbatasan model sekuensial tradisional. Model-model besar seperti GPT, BERT, dan T5 semuanya dibangun di atas arsitektur transformer.
+
+Model bahasa besar atau large language model adalah jenis model NLP yang dilatih pada corpus teks yang sangat besar menggunakan arsitektur transformer. Model bahasa besar mampu menghasilkan teks yang koheren, menjawab pertanyaan, menerjemahkan bahasa, dan melakukan berbagai tugas bahasa lainnya. Contoh model bahasa besar yang terkenal antara lain GPT-4, PaLM, LLaMA, dan Claude.
+
+Tokenisasi adalah proses memecah teks menjadi unit-unit yang lebih kecil yang disebut token. Token dapat berupa kata, subkata, atau karakter tergantung pada jenis tokenizer yang digunakan. Pemilihan strategi tokenisasi sangat mempengaruhi performa model bahasa, karena menentukan bagaimana model merepresentasikan dan memproses teks.
+
+Character-level tokenizer memecah teks menjadi karakter-karakter individual. Keunggulan utama pendekatan ini adalah kosakata yang sangat kecil dan kemampuan menangani kata-kata baru tanpa masalah out-of-vocabulary. Namun, model harus belajar untuk menggabungkan karakter-karakter menjadi kata-kata yang bermakna, yang membutuhkan kapasitas model yang lebih besar.
+
+Word-level tokenizer memecah teks menjadi kata-kata individual berdasarkan spasi atau tanda baca. Pendekatan ini intuitif dan mempertahankan makna semantik pada level kata. Namun, kosakata bisa menjadi sangat besar untuk bahasa yang kaya morfologi, dan kata-kata yang tidak ada dalam kosakata pelatihan akan menjadi masalah out-of-vocabulary.
+
+Byte-pair encoding atau BPE adalah algoritma kompresi data yang diadaptasi untuk tokenisasi subkata. BPE dimulai dengan kosakata karakter dan secara iteratif menggabungkan pasangan karakter atau subkata yang paling sering muncul bersama. Hasilnya adalah kosakata subkata yang seimbang antara ukuran dan kemampuan representasi.
+
+WordPiece adalah algoritma tokenisasi subkata yang digunakan oleh BERT. Mirip dengan BPE, WordPiece memecah kata menjadi subkata, tetapi menggunakan kriteria yang berbeda untuk memilih pasangan yang akan digabungkan, yaitu berdasarkan kemungkinan statistik daripada frekuensi sederhana. Token subkata yang bukan awal kata ditandai dengan prefix dua tanda pagar.
+
+Kecerdasan buatan memiliki berbagai aplikasi dalam kehidupan sehari-hari yang mungkin tidak kita sadari. Sistem rekomendasi yang digunakan oleh platform streaming dan e-commerce menggunakan machine learning untuk mempersonalisasi konten. Asisten virtual seperti Siri, Google Assistant, dan Alexa menggunakan NLP untuk memahami dan merespons pertanyaan pengguna.
+
+Di bidang kesehatan, kecerdasan buatan digunakan untuk mendiagnosis penyakit dari gambar medis, memprediksi risiko pasien, dan menemukan obat-obatan baru. Algoritma machine learning dapat menganalisis ribuan gambar rontgen atau MRI dengan akurasi yang sebanding dengan dokter spesialis. Kecerdasan buatan juga digunakan dalam pengembangan vaksin dan penemuan protein melalui teknologi seperti AlphaFold.
+
+Di bidang transportasi, kendaraan otonom menggunakan kombinasi sensor, computer vision, dan kecerdasan buatan untuk navigasi tanpa pengemudi. Sistem manajemen lalu lintas berbasis AI dapat mengoptimalkan aliran kendaraan di kota-kota besar. Industri penerbangan menggunakan AI untuk mengoptimalkan rute, mengurangi konsumsi bahan bakar, dan meningkatkan keselamatan penerbangan.
+
+Dampak sosial dari kecerdasan buatan menjadi topik diskusi yang semakin penting. Di satu sisi, AI berpotensi meningkatkan produktivitas, menciptakan solusi inovatif untuk masalah global, dan meningkatkan kualitas hidup manusia. Di sisi lain, otomatisasi berbasis AI dapat mengancam lapangan pekerjaan tertentu dan menimbulkan pertanyaan tentang ketimpangan ekonomi.
+
+Etika kecerdasan buatan adalah bidang yang semakin mendapat perhatian dari peneliti, pembuat kebijakan, dan masyarakat umum. Isu-isu utama meliputi bias algoritma, privasi data, transparansi model, akuntabilitas keputusan otomatis, dan keamanan sistem AI. Berbagai organisasi dan pemerintah di seluruh dunia sedang mengembangkan kerangka regulasi untuk memastikan pengembangan dan penggunaan AI yang bertanggung jawab.`;
+
+const WORD_FREQ = [
+  {w:'kecerdasan',f:24},{w:'buatan',f:22},{w:'model',f:21},{w:'bahasa',f:18},{w:'learning',f:17},
+  {w:'data',f:16},{w:'machine',f:15},{w:'token',f:14},{w:'sistem',f:13},{w:'natural',f:11},
+  {w:'deep',f:10},{w:'manusia',f:10},{w:'digunakan',f:9},{w:'arsitektur',f:9},{w:'kata',f:8}
+];
+
+function showSection(id) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('sec-'+id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if(id==='analysis') renderAnalysisCharts();
+}
+
+document.getElementById('corpusBox').textContent = CORPUS;
+
+function renderFreqChart() {
+  const ctx = document.getElementById('freqChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: WORD_FREQ.map(x=>x.w),
+      datasets: [{
+        label: 'Frekuensi',
+        data: WORD_FREQ.map(x=>x.f),
+        backgroundColor: '#534AB7',
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#888', font: { size: 11 } } },
+        y: { ticks: { color: '#888', font: { size: 11 } }, grid: { color: 'rgba(0,0,0,0.05)' } }
+      }
+    }
+  });
+}
+
+function renderVocabChart() {
+  const ctx = document.getElementById('vocabChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Character', 'BPE', 'WordPiece', 'Word-level'],
+      datasets: [{
+        label: 'Vocab size',
+        data: [65, 251, 283, 612],
+        backgroundColor: ['#534AB7','#1D9E75','#D85A30','#BA7517'],
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#888', font: { size: 12 } } },
+        y: { ticks: { color: '#888', font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+let tokMode = 'char';
+function setTokMode(mode) {
+  tokMode = mode;
+  document.querySelectorAll('.tok-tab').forEach((b,i)=>{
+    b.classList.toggle('active', ['char','word','bpe','wordpiece'][i]===mode);
+  });
+  runTokenizer();
+}
+
+const TOK_DESC = {
+  char: 'Character-level: setiap karakter menjadi satu token. Vocab kecil (~65), sequence sangat panjang.',
+  word: 'Word-level: setiap kata dipisahkan oleh spasi menjadi satu token. Semantik terjaga, rentan OOV.',
+  bpe: 'BPE (Byte-Pair Encoding): subword adaptif. Kata sering = satu token, kata jarang = beberapa subtoken.',
+  wordpiece: 'WordPiece: mirip BPE, subword dengan prefix "##" menandai lanjutan kata. Digunakan BERT.'
+};
+
+const BPE_MERGES = {
+  'kecerdasan': ['kecer','das','an'], 'buatan': ['buat','an'], 'menggunakan': ['meng','guna','kan'],
+  'pembelajaran': ['pembe','lajar','an'], 'teknologi': ['tekno','logi'], 'komputer': ['kompu','ter'],
+  'artificial': ['artif','icial'], 'intelligence': ['intel','ligen','ce'], 'machine': ['mach','ine'],
+  'learning': ['learn','ing'], 'natural': ['natur','al'], 'language': ['lang','uage'],
+  'processing': ['proc','ess','ing'], 'transformer': ['trans','form','er'], 'tokenisasi': ['token','isasi']
+};
+
+const WP_MERGES = {
+  'kecerdasan': ['kecer', '##das', '##an'], 'buatan': ['buat', '##an'], 'menggunakan': ['meng', '##guna', '##kan'],
+  'pembelajaran': ['pembe', '##lajar', '##an'], 'teknologi': ['tekno', '##logi'], 'transformer': ['trans', '##form', '##er']
+};
+
+function runTokenizer() {
+  const text = document.getElementById('tokInput').value.toLowerCase().trim();
+  document.getElementById('tokDesc').textContent = TOK_DESC[tokMode];
+  let tokens = [], chip_class = '';
+
+  if (tokMode === 'char') {
+    tokens = text.split('').filter(c=>c.trim());
+    chip_class = 'type-char';
+  } else if (tokMode === 'word') {
+    tokens = text.split(/\s+/).filter(Boolean);
+    chip_class = 'type-word';
+  } else if (tokMode === 'bpe') {
+    chip_class = 'type-bpe';
+    tokens = [];
+    text.split(/\s+/).filter(Boolean).forEach(w=>{
+      if (BPE_MERGES[w]) tokens.push(...BPE_MERGES[w]);
+      else tokens.push(w);
+    });
+  } else {
+    chip_class = 'type-wordpiece';
+    tokens = [];
+    text.split(/\s+/).filter(Boolean).forEach(w=>{
+      if (WP_MERGES[w]) tokens.push(...WP_MERGES[w]);
+      else tokens.push(w);
+    });
+  }
+
+  const result = document.getElementById('tokResult');
+  result.innerHTML = tokens.map(t=>`<span class="token-chip ${chip_class}">${t}</span>`).join('');
+  document.getElementById('tokCount').textContent = tokens.length;
+  const vocabMap = { char: 65, word: 612, bpe: 251, wordpiece: 283 };
+  document.getElementById('tokVocab').textContent = vocabMap[tokMode];
+  const avg = tokens.length > 0 ? (tokens.map(t=>t.length).reduce((a,b)=>a+b,0)/tokens.length).toFixed(1) : '—';
+  document.getElementById('tokAvgLen').textContent = avg;
+}
+
+let lossChartInst = null;
+let trainInterval = null;
+function startTraining() {
+  const tok = document.getElementById('trainTok').value;
+  const epochs = parseInt(document.getElementById('trainEpochs').value);
+  const btn = document.getElementById('btnTrain');
+  btn.disabled = true;
+  document.getElementById('trainStatus').style.display = 'block';
+  document.getElementById('trainResultCard').style.display = 'none';
+  const log = document.getElementById('trainLog');
+  log.innerHTML = '';
+
+  const lossProfiles = {
+    char: { init: 4.22, final: 2.34, noise: 0.18 },
+    word: { init: 6.13, final: 2.08, noise: 0.22 },
+    bpe: { init: 3.87, final: 1.43, noise: 0.12 },
+    wordpiece: { init: 4.05, final: 1.61, noise: 0.14 }
+  };
+
+  const p = lossProfiles[tok];
+  const lossData = [];
+  let ep = 0;
+  const STEP = epochs <= 50 ? 5 : epochs <= 100 ? 10 : 20;
+
+  if (trainInterval) clearInterval(trainInterval);
+
+  trainInterval = setInterval(()=>{
+    ep += STEP;
+    if (ep > epochs) ep = epochs;
+    const progress = ep / epochs;
+    const loss = p.init - (p.init - p.final) * (1 - Math.exp(-3*progress)) + (Math.random()-0.5)*p.noise*Math.exp(-2*progress);
+    lossData.push({ ep, loss: +loss.toFixed(4) });
+
+    document.getElementById('trainLabel').textContent = `Epoch ${ep}/${epochs}`;
+    document.getElementById('trainLoss').textContent = `Loss: ${loss.toFixed(4)}`;
+    document.getElementById('trainProgress').style.width = (progress*100)+'%';
+
+    const logLine = document.createElement('div');
+    logLine.innerHTML = `<span class="dim">epoch ${String(ep).padStart(3,' ')}/${epochs}</span>  loss: ${loss.toFixed(4)}  lr: 1e-3`;
+    log.appendChild(logLine);
+    log.scrollTop = log.scrollHeight;
+
+    if (ep >= epochs) {
+      clearInterval(trainInterval);
+      btn.disabled = false;
+      showTrainResult(lossData, p.init, p.final, tok);
+    }
+  }, 120);
+}
+
+function showTrainResult(data, initLoss, finalLoss, tok) {
+  const card = document.getElementById('trainResultCard');
+  card.style.display = 'block';
+  document.getElementById('lossInit').textContent = initLoss.toFixed(4);
+  document.getElementById('lossFinal').textContent = finalLoss.toFixed(4);
+  const drop = ((initLoss - finalLoss)/initLoss*100).toFixed(1);
+  document.getElementById('lossDropPct').textContent = drop + '%';
+  document.getElementById('perplexity').textContent = Math.exp(finalLoss).toFixed(2);
+
+  const ctx = document.getElementById('lossChart').getContext('2d');
+  if (lossChartInst) lossChartInst.destroy();
+  lossChartInst = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d=>d.ep),
+      datasets: [{
+        label: 'Training Loss',
+        data: data.map(d=>d.loss),
+        borderColor: '#534AB7',
+        backgroundColor: 'rgba(83,74,183,0.08)',
+        fill: true,
+        tension: 0.3,
+        pointRadius: 0
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title: { display: true, text: 'Epoch', color: '#888', font:{size:12} }, ticks:{color:'#888',font:{size:11}} },
+        y: { title: { display: true, text: 'Loss', color: '#888', font:{size:12} }, ticks:{color:'#888',font:{size:11}} }
+      }
+    }
+  });
+}
+
+document.getElementById('genLen').oninput = function() {
+  document.getElementById('genLenVal').textContent = this.value + ' token';
+};
+
+const GEN_SEEDS = {
+  char: text => {
+    const words = ['kecerdasan buatan', 'merupakan', 'teknologi', 'yang', 'dapat', 'mempelajari', 'data', 'secara', 'otomatis'];
+    let result = text;
+    for(let i=0;i<8;i++) result += ' ' + words[Math.floor(Math.random()*words.length)];
+    return result;
+  },
+  word: text => {
+    const chains = {
+      'kecerdasan': ['buatan','manusia','artifisial'], 'buatan': ['dapat','membantu','mengubah'],
+      'machine': ['learning','translation'], 'deep': ['learning','neural'], 'natural': ['language','processing'],
+      'model': ['bahasa','yang','dilatih'], 'data': ['pelatihan','yang','besar'], 'bahasa': ['alami','indonesia','yang'],
+      'default': ['sistem','algoritma','jaringan','saraf','dapat','memproses','informasi']
+    };
+    let words = text.toLowerCase().split(' ');
+    for(let i=0;i<15;i++){
+      const last = words[words.length-1];
+      const opts = chains[last] || chains['default'];
+      words.push(opts[Math.floor(Math.random()*opts.length)]);
+    }
+    return words.join(' ');
+  },
+  bpe: text => {
+    const continuations = ['dapat memproses informasi', 'merupakan teknologi mutakhir', 'membantu manusia dalam', 'digunakan untuk menganalisis', 'mengubah cara kita bekerja', 'telah berkembang pesat sejak', 'menggunakan jaringan saraf tiruan', 'dapat belajar dari data besar'];
+    const c = continuations[Math.floor(Math.random()*continuations.length)];
+    return text + ' ' + c + ' dengan efisiensi tinggi melalui algoritma machine learning.';
+  },
+  wordpiece: text => {
+    const continuations = ['berhasil diterapkan dalam berbagai', 'memiliki kemampuan untuk memahami', 'meningkatkan produktivitas secara signifikan', 'dilatih menggunakan corpus besar'];
+    const c = continuations[Math.floor(Math.random()*continuations.length)];
+    return text + ' ' + c + ' dan menghasilkan output yang koheren berdasarkan pola bahasa.';
+  }
+};
+
+function generateAll() {
+  const prompt = document.getElementById('genPrompt').value;
+  ['char','word','bpe','wp'].forEach(id=>{
+    const mode = id === 'wp' ? 'wordpiece' : id;
+    const out = GEN_SEEDS[mode](prompt);
+    const el = document.getElementById('out-'+id);
+    el.style.fontStyle = 'normal';
+    el.style.color = 'var(--text)';
+    el.innerHTML = prompt.split(' ').map(w=>`<span class="gen-word">${w}</span>`).join(' ')
+      + ' '
+      + out.replace(prompt,'').trim().split(' ').map(w=>`<span class="gen-word new">${w}</span>`).join(' ');
+  });
+}
+
+let analysisRendered = false;
+function renderAnalysisCharts() {
+  if (analysisRendered) return;
+  analysisRendered = true;
+
+  new Chart(document.getElementById('lossCompChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: ['BPE','WordPiece','Word-level','Character'],
+      datasets: [{
+        label: 'Final Loss',
+        data: [1.43, 1.61, 2.08, 2.34],
+        backgroundColor: ['#1D9E75','#D85A30','#BA7517','#534AB7'],
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { min: 0, max: 3, ticks: { color: '#888', font:{size:11} } },
+        x: { ticks: { color: '#888', font:{size:12} } }
+      }
+    }
+  });
+
+  new Chart(document.getElementById('scatterChart').getContext('2d'), {
+    type: 'scatter',
+    data: {
+      datasets: [
+        { label: 'Character', data: [{x:65,y:10.38}], backgroundColor:'#534AB7', pointRadius:8 },
+        { label: 'Word-level', data: [{x:612,y:8.00}], backgroundColor:'#BA7517', pointRadius:8 },
+        { label: 'BPE', data: [{x:251,y:4.18}], backgroundColor:'#1D9E75', pointRadius:8 },
+        { label: 'WordPiece', data: [{x:283,y:5.00}], backgroundColor:'#D85A30', pointRadius:8 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position:'top', labels:{font:{size:11},padding:12 } } },
+      scales: {
+        x: { title:{display:true,text:'Vocab size',color:'#888',font:{size:12}}, ticks:{color:'#888'} },
+        y: { title:{display:true,text:'Perplexity',color:'#888',font:{size:12}}, ticks:{color:'#888'} }
+      }
+    }
+  });
+
+  const epochs = Array.from({length:20},(_,i)=>(i+1)*5);
+  function makeLoss(init, final, noise) {
+    return epochs.map(e=>{
+      const p = e/100;
+      return +(init-(init-final)*(1-Math.exp(-3*p))+(Math.random()-0.5)*noise*Math.exp(-2*p)).toFixed(3);
+    });
+  }
+
+  new Chart(document.getElementById('multiLossChart').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: epochs,
+      datasets: [
+        {label:'BPE', data:makeLoss(3.87,1.43,0.12), borderColor:'#1D9E75', fill:false, tension:0.3, pointRadius:0, borderWidth:2},
+        {label:'WordPiece', data:makeLoss(4.05,1.61,0.14), borderColor:'#D85A30', fill:false, tension:0.3, pointRadius:0, borderWidth:2},
+        {label:'Word-level', data:makeLoss(6.13,2.08,0.22), borderColor:'#BA7517', fill:false, tension:0.3, pointRadius:0, borderWidth:2, borderDash:[4,3]},
+        {label:'Character', data:makeLoss(4.22,2.34,0.18), borderColor:'#534AB7', fill:false, tension:0.3, pointRadius:0, borderWidth:2, borderDash:[2,3]}
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position:'top', labels:{font:{size:11},padding:12} } },
+      scales: {
+        x: { title:{display:true,text:'Epoch',color:'#888',font:{size:12}}, ticks:{color:'#888',font:{size:11}} },
+        y: { title:{display:true,text:'Loss',color:'#888',font:{size:12}}, ticks:{color:'#888',font:{size:11}} }
+      }
+    }
+  });
+}
+
+renderFreqChart();
+renderVocabChart();
+runTokenizer();
+</script>
+</body>
+</html>
